@@ -6,7 +6,7 @@ Application web pour un groupe d'amis qui joue au badminton :
 - s'inscrire à une session (4 joueurs par terrain), seul ou avec des invités sans compte (+1, +2…), avec liste d'attente et e-mail quand une place se libère ;
 - prévenir le groupe WhatsApp des terrains réservés ou annulés et des inscriptions, rappeler 72h avant une session où il manque au moins 4 joueurs, et poster chaque lundi soir le récap des comptes ;
 - tenir les comptes en temps réel (qui doit combien à qui) à partir des sessions terminées, avec une page qui explique le calcul ;
-- signaler un remboursement, que le bénéficiaire confirme.
+- signaler un remboursement, que le bénéficiaire, prévenu par e-mail, confirme.
 
 Le site s'utilise surtout sur téléphone (icône sur l'écran d'accueil), en thème clair ou sombre.
 
