@@ -3,7 +3,7 @@
 # planifiées de plusieurs heures, voire les sautait. Il est fait par un timer systemd sur le serveur du site,
 # qui appelle la même adresse (voir le README, « Récap hebdomadaire des comptes »).
 # Secret GitHub nécessaire : CRON_SECRET, la même valeur que sur le site. Variable du dépôt : APP_URL,
-# l'adresse du site (sans elle, l'ancienne adresse Vercel).
+# l'adresse du site (sans elle, le workflow échoue).
 name: Récap des comptes
 
 on:
@@ -17,5 +17,7 @@ jobs:
       - name: Envoyer le récap
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          APP_URL: ${{ vars.APP_URL || 'https://bad-resas.vercel.app' }}
-        run: curl -fsS --max-time 30 -H "Authorization: Bearer $CRON_SECRET" "${APP_URL%/}/api/cron/recap-comptes"
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          if [ -z "$APP_URL" ]; then echo "::error::Variable du dépôt APP_URL absente."; exit 1; fi
+          curl -fsS --max-time 30 -H "Authorization: Bearer $CRON_SECRET" "${APP_URL%/}/api/cron/recap-comptes"
