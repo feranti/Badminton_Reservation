@@ -1,35 +1,21 @@
-# Récap hebdomadaire des comptes dans le groupe WhatsApp, le lundi à 23 h (heure de Paris).
-# GitHub planifie en heure UTC : le workflow est lancé à 21 h et à 22 h UTC, et seul le lancement
-# qui correspond à 23 h à Paris appelle le site (21 h UTC en heure d'été, 22 h UTC en hiver).
-# Un lancement en retard reste rattaché à son horaire prévu, donc le récap ne part qu'une fois.
-# « Run workflow » (onglet Actions) l'envoie tout de suite.
+# Récap des comptes dans le groupe WhatsApp, envoyé tout de suite depuis l'onglet Actions (« Run workflow »).
+# L'envoi automatique du lundi à 22 h (heure de Paris) ne passe plus par ici : GitHub retardait ses tâches
+# planifiées de plusieurs heures, voire les sautait. Il est fait par un timer systemd sur le serveur du site,
+# qui appelle la même adresse (voir le README, « Récap hebdomadaire des comptes »).
 # Secret GitHub nécessaire : CRON_SECRET, la même valeur que sur le site. Variable du dépôt : APP_URL,
 # l'adresse du site (sans elle, l'ancienne adresse Vercel).
 name: Récap des comptes
 
 on:
-  schedule:
-    - cron: "0 21 * * 1"
-    - cron: "0 22 * * 1"
   workflow_dispatch:
 
 jobs:
   recap:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - name: Envoyer le récap si c'est 23 h à Paris
+      - name: Envoyer le récap
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          SCHEDULE: ${{ github.event.schedule }}
           APP_URL: ${{ vars.APP_URL || 'https://bad-resas.vercel.app' }}
-        run: |
-          if [ -n "$SCHEDULE" ]; then
-            # +0200 en heure d'été (lancement de 21 h UTC), +0100 en hiver (lancement de 22 h UTC).
-            offset=$(TZ=Europe/Paris date +%z)
-            if { [ "$offset" = "+0200" ] && [ "$SCHEDULE" != "0 21 * * 1" ]; } || \
-               { [ "$offset" = "+0100" ] && [ "$SCHEDULE" != "0 22 * * 1" ]; }; then
-              echo "Pas 23 h à Paris pour ce lancement ($SCHEDULE, $offset) : rien à envoyer."
-              exit 0
-            fi
-          fi
-          curl -fsS --max-time 30 -H "Authorization: Bearer $CRON_SECRET" "${APP_URL%/}/api/cron/recap-comptes"
+        run: curl -fsS --max-time 30 -H "Authorization: Bearer $CRON_SECRET" "${APP_URL%/}/api/cron/recap-comptes"
