@@ -3,7 +3,7 @@ import { appOrigin } from "@/lib/app-url";
 import { PLAYERS_PER_COURT, sessionCapacity } from "@/lib/courts";
 import type { Tables } from "@/lib/database.types";
 import { adminDb, type Db } from "@/lib/db";
-import { formatDay, formatSlot, formatTime, formatTimes } from "@/lib/format";
+import { formatDay, formatEuros, formatSlot, formatTime, formatTimes } from "@/lib/format";
 import { sendMail } from "@/lib/mail";
 import { sendToGroup } from "@/lib/whatsapp";
 
@@ -118,6 +118,41 @@ export async function notifyPromotions(db: Db, sessionId: string, before: Snapsh
     }
   } catch (error) {
     console.error("[liste d'attente] notification impossible", error);
+  }
+}
+
+// E-mail au bénéficiaire d'un remboursement signalé par celui qui paie, pour qu'il le confirme
+// sur la page Comptes. Envoyé après la réponse ; une erreur d'envoi est seulement journalisée.
+export async function notifyPaymentToConfirm(fromPlayer: string, toPlayer: string, amountCents: number, note: string | null) {
+  try {
+    const origin = await appOrigin();
+    const link = origin ? `${origin}/comptes` : "";
+    after(async () => {
+      try {
+        // Les adresses e-mail sont dans auth.users, lisible seulement par le propriétaire de la base.
+        const [[user], [payer]] = await Promise.all([
+          adminDb<{ email: string | null }>`select email from auth.users where id = ${toPlayer}`,
+          adminDb<{ display_name: string }>`select display_name from public.profiles where id = ${fromPlayer}`,
+        ]);
+        if (!user?.email) return;
+        const name = payer?.display_name ?? "Un joueur";
+        const amount = formatEuros(amountCents);
+        await sendMail({
+          to: user.email,
+          subject: `${name} dit vous avoir remboursé ${amount} : à confirmer`,
+          text:
+            `${name} a signalé vous avoir remboursé ${amount}` +
+            (note ? ` (« ${note} »)` : "") +
+            `.\n\nLe remboursement comptera dans les soldes une fois que vous l'aurez confirmé. ` +
+            `Si vous n'avez rien reçu, vous pouvez le refuser.\n\n` +
+            (link ? `Confirmer ou refuser : ${link}\n` : "Confirmez-le ou refusez-le sur la page Comptes du site.\n"),
+        });
+      } catch (error) {
+        console.error("[comptes] e-mail de remboursement à confirmer impossible", error);
+      }
+    });
+  } catch (error) {
+    console.error("[comptes] e-mail de remboursement à confirmer impossible", error);
   }
 }
 

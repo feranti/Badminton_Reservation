@@ -42,7 +42,8 @@ async function waitWhatsApp(...parts) {
 async function waitMail(email, subject) {
   for (let i = 0; i < 20; i++) {
     const list = await (await fetch(`${MAIL}/api/v1/search?query=to:${email}`)).json();
-    if (list.messages?.some((m) => m.Subject.includes(subject))) return;
+    // Espaces insécables (montants en euros) comparées comme des espaces simples.
+    if (list.messages?.some((m) => m.Subject.replace(/\s/g, " ").includes(subject))) return;
     await sleep(500);
   }
   throw new Error(`${email} n'a pas reçu l'e-mail « ${subject} »`);
@@ -583,14 +584,16 @@ try {
   await bob.click('nav >> text=Comptes');
   await bob.waitForSelector("text=Rembourser 19,00 € à alice");
   ok("comptes : bob doit 19,00 € à alice (seuls les joueurs inscrits paient, bob paie la part de son invité)");
+  await fetch(`${MAIL}/api/v1/messages`, { method: "DELETE" });
   await bob.click("text=C'est fait, j'ai payé 19,00 €");
   await bob.waitForSelector("text=en attente de confirmation");
+  await waitMail("alice@test.fr", "bob dit vous avoir remboursé 19,00 € : à confirmer");
   await alice.goto(APP + "/comptes");
   await alice.waitForSelector("text=dit vous avoir remboursé");
   await alice.click("text=Bien reçu");
   await alice.waitForSelector("text=On vous doit 4,00 €");
   await bob.waitForSelector("text=Vous êtes à jour", { timeout: 10000 });
-  ok("bob signale son remboursement, alice le confirme, bob est à jour");
+  ok("bob signale son remboursement, alice reçoit un e-mail et le confirme, bob est à jour");
 
   await alice.click("text=Signaler un autre remboursement");
   await alice.selectOption('select[name="from_player"]', { label: "bob" });

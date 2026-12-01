@@ -98,7 +98,7 @@ export default function AccountsHelpPage() {
         <h2 className={sectionTitle}>5. Rembourser</h2>
         <p>
           Après avoir payé (virement, Lydia, espèces…), appuyez sur « C&apos;est fait » dans Comptes. Le joueur qui reçoit
-          l&apos;argent confirme, et les soldes se mettent à jour.
+          l&apos;argent est prévenu par e-mail ; il confirme, et les soldes se mettent à jour.
         </p>
         <p className="text-muted">
           Si c&apos;est vous qui recevez l&apos;argent, « J&apos;ai reçu » l&apos;enregistre directement, sans confirmation.
