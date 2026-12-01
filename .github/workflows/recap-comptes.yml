@@ -1,5 +1,5 @@
 # Récap des comptes dans le groupe WhatsApp, envoyé tout de suite depuis l'onglet Actions (« Run workflow »).
-# L'envoi automatique du lundi à 23 h (heure de Paris) ne passe plus par ici : GitHub retardait ses tâches
+# L'envoi automatique du lundi à 22 h (heure de Paris) ne passe plus par ici : GitHub retardait ses tâches
 # planifiées de plusieurs heures, voire les sautait. Il est fait par un timer systemd sur le serveur du site,
 # qui appelle la même adresse (voir le README, « Récap hebdomadaire des comptes »).
 # Secret GitHub nécessaire : CRON_SECRET, la même valeur que sur le site. Variable du dépôt : APP_URL,

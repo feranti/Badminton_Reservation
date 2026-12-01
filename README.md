@@ -173,7 +173,7 @@ GitHub désactive les tâches planifiées d'un dépôt resté 60 jours sans comm
 
 ### Récap hebdomadaire des comptes
 
-Chaque **lundi à 23 h** (heure de Paris), l'appli poste dans le groupe la liste des remboursements à faire pour
+Chaque **lundi à 22 h** (heure de Paris), l'appli poste dans le groupe la liste des remboursements à faire pour
 remettre tout le monde à zéro (la même que la page Comptes), en signalant ceux déjà déclarés et pas encore confirmés,
 avec le lien vers la page Comptes. Quand personne ne doit rien, le message dit que tout le monde est à jour.
 
@@ -184,7 +184,7 @@ GitHub les retarde de plusieurs heures, voire les saute. Le timer suit l'heure d
 ```ini
 # /etc/systemd/system/recap-comptes.timer
 [Timer]
-OnCalendar=Mon *-*-* 23:00:00 Europe/Paris
+OnCalendar=Mon *-*-* 22:00:00 Europe/Paris
 Persistent=false
 
 [Install]
