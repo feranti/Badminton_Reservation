@@ -177,13 +177,29 @@ Chaque **lundi à 23 h** (heure de Paris), l'appli poste dans le groupe la liste
 remettre tout le monde à zéro (la même que la page Comptes), en signalant ceux déjà déclarés et pas encore confirmés,
 avec le lien vers la page Comptes. Quand personne ne doit rien, le message dit que tout le monde est à jour.
 
-Le workflow GitHub Actions `.github/workflows/recap-comptes.yml` appelle `/api/cron/recap-comptes`
-(GitHub gère le passage à l'heure d'été). Il faut :
+L'envoi automatique est fait par un timer systemd sur le serveur du site, qui appelle `/api/cron/recap-comptes`
+avec l'en-tête `Authorization: Bearer <CRON_SECRET>`. Les tâches planifiées de GitHub Actions ne conviennent pas :
+GitHub les retarde de plusieurs heures, voire les saute. Le timer suit l'heure de Paris, été comme hiver :
+
+```ini
+# /etc/systemd/system/recap-comptes.timer
+[Timer]
+OnCalendar=Mon *-*-* 23:00:00 Europe/Paris
+Persistent=false
+
+[Install]
+WantedBy=timers.target
+```
+
+Le service du même nom (`recap-comptes.service`, `Type=oneshot`) appelle cette adresse avec `curl`, en lisant le secret
+dans les variables du site.
+
+Il faut :
 
 - dans les variables du site sur Dokploy : `CRON_SECRET` (une longue chaîne au hasard) et `APP_URL` ;
 - sur GitHub (Settings > Secrets and variables > Actions) : le secret `CRON_SECRET`, la même valeur, et la variable `APP_URL`.
 
-Pour envoyer le récap tout de suite : onglet **Actions** > « Récap des comptes » > **Run workflow**.
+Pour envoyer le récap tout de suite : onglet **Actions** > « Récap des comptes » > **Run workflow** (ce workflow ne se lance plus tout seul).
 
 ### 3. Mettre en ligne sur le VPS (Dokploy)
 
