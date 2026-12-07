@@ -6,7 +6,8 @@ Application web pour un groupe d'amis qui joue au badminton :
 - s'inscrire à une session (4 joueurs par terrain), seul ou avec des invités sans compte (+1, +2…), avec liste d'attente et e-mail quand une place se libère ;
 - prévenir le groupe WhatsApp des terrains réservés ou annulés et des inscriptions, rappeler 72h avant une session où il manque au moins 4 joueurs, et poster chaque lundi soir le récap des comptes ;
 - tenir les comptes en temps réel (qui doit combien à qui) à partir des sessions terminées, avec une page qui explique le calcul ;
-- signaler un remboursement, que le bénéficiaire, prévenu par e-mail, confirme.
+- signaler un remboursement, que le bénéficiaire, prévenu par e-mail, confirme ;
+- pour les admins, gérer les joueurs (ajout, correction d'adresse, désactivation, rôle d'admin ; la base garde toujours au moins un admin).
 
 Le site s'utilise surtout sur téléphone (icône sur l'écran d'accueil), en thème clair ou sombre.
 
@@ -71,7 +72,7 @@ Les montants sont stockés en centimes, les heures sont saisies et affichées à
      -e APP_PASSWORD="$(openssl rand -hex 24)" postgres:18 bash scripts/creer-base.sh
    ```
    Le script recrée d'abord ce que les migrations attendent de Supabase, pour qui elles ont été écrites (`supabase/socle.sql` : rôles `anon` et `authenticated`, table des joueurs `auth.users`, fonction `auth.uid()`), exécute toutes les migrations dans l'ordre, puis crée le compte du site, `resas_app`, qui lit et écrit les données sans pouvoir modifier le schéma ni devenir superutilisateur. Gardez la valeur d'`APP_PASSWORD` pour la `DATABASE_URL` du site.
-3. Ajoutez les joueurs en `postgres` (voir « Ouvrir la base avec DBeaver ») : `insert into auth.users (email) values ('nom@exemple.fr');`. Chacun se connecte ensuite depuis la page de connexion du site.
+3. Nommez le premier admin en `postgres` (voir « Ouvrir la base avec DBeaver ») : ajoutez son compte avec `insert into auth.users (email) values ('nom@exemple.fr');`, puis `insert into public.admins (user_id) select id from auth.users where lower(email) = 'nom@exemple.fr';`. Les admins ajoutent ensuite les autres joueurs depuis le site (Mon profil > « Gérer les joueurs »), et chacun se connecte depuis la page de connexion.
 
 ### Données de test (facultatif)
 

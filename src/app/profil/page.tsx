@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { signOut } from "@/app/login/actions";
 import { Loading, SubPage } from "@/components/app-shell";
 import { ThemePicker } from "@/components/theme-picker";
+import { secondaryButton } from "@/components/ui";
 import { adminDb } from "@/lib/db";
 import { requirePlayer } from "@/lib/session";
 import { ProfileForm } from "./profile-form";
@@ -35,7 +36,8 @@ async function Profile() {
   const { userId, db } = await requirePlayer();
   // L'adresse e-mail est dans auth.users, fermée aux joueurs : lue par le serveur, pour soi seulement.
   const [[data], [auth]] = await Promise.all([
-    db<{ display_name: string }>`select display_name from public.profiles where id = ${userId}`,
+    db<{ display_name: string; admin: boolean }>`
+      select display_name, public.is_admin() as admin from public.profiles where id = ${userId}`,
     adminDb<{ email: string }>`select email from auth.users where id = ${userId}`,
   ]);
   const displayName = data?.display_name ?? "";
@@ -51,6 +53,11 @@ async function Profile() {
         </div>
       </div>
       <ProfileForm displayName={displayName} />
+      {data?.admin && (
+        <Link href="/admin" className={secondaryButton}>
+          Gérer les joueurs
+        </Link>
+      )}
     </div>
   );
 }

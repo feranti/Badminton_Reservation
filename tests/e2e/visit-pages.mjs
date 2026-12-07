@@ -1,5 +1,5 @@
 // Se connecte et ouvre chaque page, pour faire apparaître les erreurs du serveur de développement.
-// Avec frank, que le test de bout en bout ne connecte pas : un seul e-mail de connexion par minute.
+// Avec frank (admin, pour ouvrir aussi /admin), que le test de bout en bout ne connecte pas : un seul e-mail de connexion par minute.
 import { chromium } from "playwright";
 
 const APP = process.env.APP_URL ?? "http://127.0.0.1:3001";
@@ -18,7 +18,7 @@ const list = await (await fetch(`${MAIL}/api/v1/search?query=to:frank@test.fr`))
 const msg = await (await fetch(`${MAIL}/api/v1/message/${list.messages[0].ID}`)).json();
 await page.goto(msg.HTML.match(/href="([^"]+)"/)[1].replaceAll("&amp;", "&"));
 await page.waitForSelector('nav[aria-label="Navigation principale"]');
-for (const path of ["/", "/?passees=1", "/comptes", "/comptes/aide", "/profil", "/sessions/nouvelle", "/partager"]) {
+for (const path of ["/", "/?passees=1", "/comptes", "/comptes/aide", "/profil", "/admin", "/sessions/nouvelle", "/partager"]) {
   await page.goto(APP + path);
   await page.waitForTimeout(1500);
 }

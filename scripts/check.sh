@@ -60,6 +60,9 @@ TARGET_URL="$DB_URL" APP_PASSWORD="$APP_PASSWORD" bash scripts/creer-base.sh >/d
 # Joueurs de test : un joueur s'ajoute dans auth.users, son profil est créé par la base.
 psql "$DB_URL" -q -v ON_ERROR_STOP=1 \
   -c "insert into auth.users (email) select p || '@test.fr' from unnest(array['alice','bob','carol','dave','eve','frank']) as p"
+# Premiers admins (0015_administrateurs.sql) : alice (test de bout en bout) et frank (visite des pages).
+psql "$DB_URL" -q -v ON_ERROR_STOP=1 \
+  -c "insert into public.admins (user_id) select id from auth.users where email in ('alice@test.fr', 'frank@test.fr')"
 # Limites en base (0001_init.sql) : un appel direct ne peut pas les contourner.
 LIMITS=$(psql "$DB_URL" -q \
   -c "insert into public.sessions (venue, starts_at, ends_at, created_by) select repeat('x', 101), now(), now() + interval '1 hour', id from public.profiles limit 1" \
