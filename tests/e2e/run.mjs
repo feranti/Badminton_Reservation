@@ -668,12 +668,16 @@ try {
     await alice.goto(APP + "/profil");
     await alice.getByRole("link", { name: "Gérer les joueurs" }).click();
     await alice.waitForSelector("h2:has-text('Joueurs (6)')");
+    if (await alice.locator('input[name="display_name"]:visible').count()) throw new Error("Le formulaire d'ajout ne doit s'ouvrir qu'avec « Ajouter un joueur »");
+    await alice.getByRole("button", { name: "Ajouter un joueur" }).click();
     await alice.fill('input[name="email"] >> nth=0', "Gaston@Test.fr ");
     await alice.fill('input[name="display_name"]', "Gaston");
     await alice.getByRole("button", { name: "Ajouter le joueur" }).click();
     await alice.waitForSelector("text=gaston@test.fr est ajouté et a reçu un e-mail d'invitation.");
     await alice.waitForSelector("h2:has-text('Joueurs (7)')");
     await waitMail("gaston@test.fr", "Vous êtes inscrit sur Badminton Résas");
+    if (await alice.locator('input[name="display_name"]:visible').count()) throw new Error("Le formulaire d'ajout doit se refermer après l'ajout");
+    await alice.getByRole("button", { name: "Ajouter un joueur" }).click();
     await alice.fill('input[name="email"] >> nth=0', "gaston@test.fr");
     await alice.getByRole("button", { name: "Ajouter le joueur" }).click();
     await alice.waitForSelector("text=Cette adresse est déjà celle d'un joueur");
@@ -681,7 +685,7 @@ try {
     const gaston = await login(browser, "gaston@test.fr");
     await gaston.goto(APP + "/profil");
     await gaston.waitForSelector("text=Bonjour Gaston");
-    ok("alice ajoute gaston (invité par e-mail), qui se connecte ; une adresse déjà prise est refusée");
+    ok("alice ouvre le formulaire d'ajout et ajoute gaston (invité par e-mail), qui se connecte ; une adresse déjà prise est refusée");
 
     // Corriger l'adresse ferme les sessions ouvertes avec l'ancienne.
     await alice.reload();
@@ -695,6 +699,7 @@ try {
     ok("alice corrige l'adresse de gaston : la session ouverte avec l'ancienne adresse est fermée");
 
     // bob est nommé admin, voit la page, puis se retire lui-même.
+    accept(alice);
     await act(alice, "bob@test.fr", "Nommer admin");
     await row(alice, "bob@test.fr").locator('text="Admin"').waitFor();
     await bob.goto(APP + "/profil");
@@ -704,7 +709,7 @@ try {
     await act(bob, "bob@test.fr", "Ne plus être admin");
     await bob.waitForURL(/\/profil$/);
     if (await isAdmin("bob@test.fr")) throw new Error("bob doit pouvoir se retirer des admins");
-    ok("alice nomme bob admin ; bob voit la page Joueurs, puis se retire lui-même des admins");
+    ok("alice nomme bob admin (après confirmation) ; bob voit la page Joueurs, puis se retire lui-même des admins");
 
     // Désactiver frank (admin) lui retire aussi le rôle d'admin ; alice, seule admin, ne peut plus se retirer.
     await alice.reload();
@@ -727,6 +732,7 @@ try {
     if (!off) throw new Error("gaston doit être désactivé");
     await act(alice, "frank@test.fr", "Réactiver");
     await alice.waitForSelector("h2:has-text('Désactivés (1)')");
+    accept(alice);
     await act(alice, "frank@test.fr", "Nommer admin");
     await row(alice, "frank@test.fr").locator('text="Admin"').waitFor();
     await Promise.all([gaston.context().close(), sql.end()]);

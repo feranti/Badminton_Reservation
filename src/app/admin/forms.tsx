@@ -1,7 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { useFormAction } from "@/components/use-form-action";
-import { dangerText, errorText, inputClass, labelClass, primaryButton, secondaryButton, textButton } from "@/components/ui";
+import { dangerText, errorText, inputClass, labelClass, primaryButton, quietButton, secondaryButton, textButton } from "@/components/ui";
 import { addPlayer, updatePlayer, type AdminState } from "./actions";
 
 export type AdminPlayer = {
@@ -25,13 +26,27 @@ function Feedback({ state, pending }: { state: AdminState; pending: boolean }) {
   return null;
 }
 
+// Le formulaire d'ajout n'apparaît qu'après un clic sur « Ajouter un joueur », et se referme
+// une fois le joueur ajouté (il reste ouvert en cas d'erreur, avec la saisie).
 export function AddPlayerForm() {
   const { state, pending, onSubmit } = useFormAction<AdminState>(addPlayer, {});
+  // État de l'action au moment de l'ouverture : un ajout réussi depuis referme le formulaire.
+  const [openedAt, setOpenedAt] = useState<AdminState | null>(null);
+  const open = openedAt !== null && !(state.done && state !== openedAt);
+  if (!open)
+    return (
+      <div className="flex flex-col gap-2">
+        <button type="button" onClick={() => setOpenedAt(state)} className={primaryButton}>
+          Ajouter un joueur
+        </button>
+        {openedAt !== null && <Feedback state={state} pending={pending} />}
+      </div>
+    );
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-3">
       <label className={labelClass}>
         Adresse e-mail du nouveau joueur
-        <input name="email" type="email" required maxLength={320} autoComplete="off" className={inputClass} />
+        <input name="email" type="email" required maxLength={320} autoComplete="off" autoFocus className={inputClass} />
       </label>
       <label className={labelClass}>
         Nom affiché (facultatif : sinon le début de l&apos;adresse)
@@ -41,9 +56,14 @@ export function AddPlayerForm() {
         <input name="invite" type="checkbox" defaultChecked className="size-4" />
         Lui envoyer un e-mail avec le lien du site
       </label>
-      <button type="submit" disabled={pending} className={primaryButton}>
-        {pending ? "…" : "Ajouter le joueur"}
-      </button>
+      <div className="flex items-center gap-4">
+        <button type="submit" disabled={pending} className={`${primaryButton} flex-1`}>
+          {pending ? "…" : "Ajouter le joueur"}
+        </button>
+        <button type="button" onClick={() => setOpenedAt(null)} className={quietButton}>
+          Annuler
+        </button>
+      </div>
       <Feedback state={state} pending={pending} />
     </form>
   );
@@ -82,7 +102,14 @@ export function PlayerRow({ player, me }: { player: AdminPlayer; me: boolean }) 
           </label>
           <div className="flex flex-wrap gap-x-5">
             {player.active && !player.is_admin && (
-              <button type="submit" name="intent" value="make-admin" disabled={pending} className={textButton}>
+              <button
+                type="submit"
+                name="intent"
+                value="make-admin"
+                disabled={pending}
+                className={textButton}
+                onClick={confirm(`Nommer ${name} admin ? Il pourra ajouter, modifier et désactiver des joueurs, et nommer d'autres admins.`)}
+              >
                 Nommer admin
               </button>
             )}
