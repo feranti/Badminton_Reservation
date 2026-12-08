@@ -635,6 +635,110 @@ try {
   if ((await theme()) !== null || (await background()) !== "rgb(250, 250, 249)") throw new Error("Thème système non appliqué");
   ok("thème clair, sombre (gardé après rechargement) ou celui du téléphone");
 
+  // Administration des joueurs (/admin) : alice et frank sont admins (scripts/check.sh), bob non.
+  {
+    const sql = postgres(process.env.ADMIN_DB_URL, { max: 1 });
+    const accept = (page) => page.once("dialog", (d) => d.accept());
+    const row = (page, email) => page.locator("li", { has: page.locator(`text="${email}"`) });
+    const act = async (page, email, button) => {
+      const r = row(page, email);
+      if (!(await r.locator("details").getAttribute("open").then((o) => o !== null))) await r.locator("summary").click();
+      await r.getByRole("button", { name: button, exact: true }).click();
+    };
+    const isAdmin = async (email) =>
+      (await sql`select exists (select 1 from public.admins a join auth.users u on u.id = a.user_id where u.email = ${email}) as yes`)[0].yes;
+
+    // Un joueur qui n'est pas admin ne voit pas la page, et la base refuse ses appels directs.
+    await bob.goto(APP + "/profil");
+    await bob.waitForSelector("text=Se déconnecter");
+    if (await bob.getByRole("link", { name: "Gérer les joueurs" }).count()) throw new Error("bob n'est pas admin : pas de lien vers /admin");
+    await bob.goto(APP + "/admin");
+    await bob.waitForURL(/\/profil$/);
+    const bobId = (await sql`select id from auth.users where email = 'bob@test.fr'`)[0].id;
+    const refused = await sql
+      .begin(async (t) => {
+        await t`select set_config('role', 'authenticated', true), set_config('request.jwt.claims', ${JSON.stringify({ sub: bobId, role: "authenticated" })}, true)`;
+        await t`select public.admin_add_player('pirate@test.fr', 'Pirate')`;
+      })
+      .then(() => "accepté", (e) => e.code);
+    if (refused !== "42501") throw new Error(`Un joueur non admin ne doit pas pouvoir ajouter de joueur (${refused})`);
+    ok("un joueur qui n'est pas admin n'a pas accès à la page Joueurs, ni aux fonctions de la base");
+
+    // alice ajoute gaston, qui reçoit l'e-mail d'invitation et peut se connecter.
+    await alice.goto(APP + "/profil");
+    await alice.getByRole("link", { name: "Gérer les joueurs" }).click();
+    await alice.waitForSelector("h2:has-text('Joueurs (6)')");
+    if (await alice.locator('input[name="display_name"]:visible').count()) throw new Error("Le formulaire d'ajout ne doit s'ouvrir qu'avec « Ajouter un joueur »");
+    await alice.getByRole("button", { name: "Ajouter un joueur" }).click();
+    await alice.fill('input[name="email"] >> nth=0', "Gaston@Test.fr ");
+    await alice.fill('input[name="display_name"]', "Gaston");
+    await alice.getByRole("button", { name: "Ajouter le joueur" }).click();
+    await alice.waitForSelector("text=gaston@test.fr est ajouté et a reçu un e-mail d'invitation.");
+    await alice.waitForSelector("h2:has-text('Joueurs (7)')");
+    await waitMail("gaston@test.fr", "Vous êtes inscrit sur Badminton Résas");
+    if (await alice.locator('input[name="display_name"]:visible').count()) throw new Error("Le formulaire d'ajout doit se refermer après l'ajout");
+    await alice.getByRole("button", { name: "Ajouter un joueur" }).click();
+    await alice.fill('input[name="email"] >> nth=0', "gaston@test.fr");
+    await alice.getByRole("button", { name: "Ajouter le joueur" }).click();
+    await alice.waitForSelector("text=Cette adresse est déjà celle d'un joueur");
+    if ((await alice.inputValue('input[name="email"] >> nth=0')) !== "gaston@test.fr") throw new Error("La saisie doit rester après une erreur");
+    const gaston = await login(browser, "gaston@test.fr");
+    await gaston.goto(APP + "/profil");
+    await gaston.waitForSelector("text=Bonjour Gaston");
+    ok("alice ouvre le formulaire d'ajout et ajoute gaston (invité par e-mail), qui se connecte ; une adresse déjà prise est refusée");
+
+    // Corriger l'adresse ferme les sessions ouvertes avec l'ancienne.
+    await alice.reload();
+    const gastonRow = row(alice, "gaston@test.fr");
+    if (!(await gastonRow.locator("details").getAttribute("open"))) await gastonRow.locator("summary").click();
+    await gastonRow.locator('input[name="email"]').fill("gaston.l@test.fr");
+    await gastonRow.getByRole("button", { name: "Enregistrer" }).click();
+    await alice.waitForSelector('text="gaston.l@test.fr"');
+    await gaston.goto(APP + "/comptes");
+    await gaston.waitForURL(/\/login$/);
+    ok("alice corrige l'adresse de gaston : la session ouverte avec l'ancienne adresse est fermée");
+
+    // bob est nommé admin, voit la page, puis se retire lui-même.
+    accept(alice);
+    await act(alice, "bob@test.fr", "Nommer admin");
+    await row(alice, "bob@test.fr").locator('text="Admin"').waitFor();
+    await bob.goto(APP + "/profil");
+    await bob.getByRole("link", { name: "Gérer les joueurs" }).click();
+    await bob.waitForSelector("h2:has-text('Joueurs (7)')");
+    accept(bob);
+    await act(bob, "bob@test.fr", "Ne plus être admin");
+    await bob.waitForURL(/\/profil$/);
+    if (await isAdmin("bob@test.fr")) throw new Error("bob doit pouvoir se retirer des admins");
+    ok("alice nomme bob admin (après confirmation) ; bob voit la page Joueurs, puis se retire lui-même des admins");
+
+    // Désactiver frank (admin) lui retire aussi le rôle d'admin ; alice, seule admin, ne peut plus se retirer.
+    await alice.reload();
+    accept(alice);
+    await act(alice, "frank@test.fr", "Désactiver");
+    await alice.waitForSelector("h2:has-text('Désactivés (1)')");
+    if (await isAdmin("frank@test.fr")) throw new Error("Un admin désactivé ne doit plus être admin");
+    accept(alice);
+    await act(alice, "alice@test.fr", "Ne plus être admin");
+    await alice.waitForSelector("text=Il faut garder au moins un administrateur");
+    if (!(await isAdmin("alice@test.fr"))) throw new Error("Le dernier admin ne doit pas pouvoir être retiré");
+    if (await row(alice, "alice@test.fr").getByRole("button", { name: "Désactiver" }).count()) throw new Error("Un admin ne doit pas pouvoir se désactiver");
+    ok("désactiver un admin lui retire ce rôle, et le dernier admin ne peut pas être retiré");
+
+    // gaston désactivé ne peut plus demander d'e-mail de connexion ; frank est réactivé et redevient admin.
+    accept(alice);
+    await act(alice, "gaston.l@test.fr", "Désactiver");
+    await alice.waitForSelector("h2:has-text('Désactivés (2)')");
+    const [{ off }] = await sql`select banned_until = 'infinity' as off from auth.users where email = 'gaston.l@test.fr'`;
+    if (!off) throw new Error("gaston doit être désactivé");
+    await act(alice, "frank@test.fr", "Réactiver");
+    await alice.waitForSelector("h2:has-text('Désactivés (1)')");
+    accept(alice);
+    await act(alice, "frank@test.fr", "Nommer admin");
+    await row(alice, "frank@test.fr").locator('text="Admin"').waitFor();
+    await Promise.all([gaston.context().close(), sql.end()]);
+    ok("alice désactive gaston, puis réactive frank et le renomme admin");
+  }
+
   // Annulation d'un terrain puis suppression de la session : le groupe WhatsApp est prévenu.
   const later = await newBooking(alice, { courts: [11, 12], start: "17:00", end: "18:00", price: "6" });
   await waitWhatsApp("🟢 *TERRAINS RÉSERVÉS*\n▎ Alice · terrains 11 et 12\n", " · 7 places restantes\n");

@@ -53,6 +53,15 @@ begin
     raise exception 'Sessions et terrains ne se créent que par add_court_booking';
   end if;
 
+  -- Migration 0015 : la liste des admins ne change que par les fonctions admin_set_admin et admin_set_active.
+  if has_table_privilege('authenticated', 'public.admins', 'insert')
+     or has_table_privilege('authenticated', 'public.admins', 'update')
+     or has_table_privilege('authenticated', 'public.admins', 'delete')
+     or has_function_privilege('authenticated', 'public.remove_admin(uuid)', 'execute')
+     or has_function_privilege('authenticated', 'public.require_admin()', 'execute') then
+    raise exception 'Les joueurs ne doivent pas pouvoir modifier la liste des admins directement';
+  end if;
+
   if has_table_privilege('authenticated', 'public.booking_qr_codes', 'delete') then
     raise exception 'Les joueurs ne doivent pas pouvoir supprimer un QR code';
   end if;
