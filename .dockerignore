@@ -12,5 +12,7 @@ docs
 supabase
 tests
 scripts
+# Sauf le lanceur des tâches planifiées, exécuté dans le conteneur par Dokploy.
+!scripts/tache-planifiee.mjs
 Dockerfile
 .dockerignore
