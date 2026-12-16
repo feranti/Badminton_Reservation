@@ -210,6 +210,14 @@ Pour revenir à une version précédente : dans Dokploy, remplacez `latest` par 
 
 Pour essayer l'image en local : `docker build -t bad-resas .` puis `docker run -p 3000:3000 --env-file .env.local bad-resas`.
 
+### Mises à jour de sécurité (Dependabot)
+
+Dependabot ouvre une PR pour chaque dépendance vulnérable, et le check complet tourne dessus. Quand il
+est vert et que la mise à jour ne change pas de version majeure (correctif ou version mineure, par exemple
+7.8.5 → 7.8.6), `.github/workflows/dependabot-fusion.yml` fusionne la PR puis lance la mise en ligne. Une
+version majeure (7.x → 8.x, ou 0.3 → 0.4 avant la version 1), une mise à jour groupée ou une PR où quelqu'un
+d'autre a poussé un commit restent à fusionner à la main.
+
 ## Base sur le VPS
 
 La base a d'abord été hébergée par Supabase, puis recopiée en novembre 2026 dans un Postgres 18 à côté du site (le script de copie, `scripts/vps/copier-base.sh`, reste dans l'historique git). Les images de QR codes envoyées avant la migration 0011 étaient dans le stockage de Supabase et n'ont pas été recopiées : elles concernent des sessions passées.

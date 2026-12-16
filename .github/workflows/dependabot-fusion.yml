@@ -1,0 +1,64 @@
+# Fusionne seules les PR de Dependabot qui ne changent pas de version majeure (correctif ou version
+# mineure, par exemple 7.8.5 → 7.8.6 ou 7.8 → 7.9), dès que le check complet (« Check ») est vert
+# sur leur dernier commit, puis lance la mise en ligne. Une version majeure (7.x → 8.x, ou 0.3 → 0.4
+# avant la version 1) reste en attente : elle peut changer le comportement, on la regarde à la main.
+#
+# Pourquoi pas l'« auto-merge » de GitHub : une fusion faite avec le jeton des workflows ne déclenche
+# aucun autre workflow, donc pas le déploiement (push sur main). Ce workflow fusionne lui-même puis lance
+# deploy.yml par workflow_dispatch, le seul déclenchement permis avec ce jeton.
+#
+# Sécurité : il tourne avec des droits d'écriture, il ne récupère donc jamais le code de la PR. Il ne
+# fusionne qu'une PR ouverte par Dependabot dont tous les commits viennent de Dependabot, au commit
+# exact qui a passé le check.
+name: Fusion des correctifs Dependabot
+
+on:
+  workflow_run:
+    workflows: [Check]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+jobs:
+  fusion:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fusionner si la mise à jour n'est pas majeure
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          # PR ouverte de la branche testée (le numéro ne vient pas des données de l'événement).
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=${GITHUB_REPOSITORY_OWNER}:${HEAD_BRANCH}" --jq '.[0]')
+          if [ -z "$pr" ] || [ "$pr" = "null" ]; then echo "Aucune PR ouverte pour $HEAD_BRANCH."; exit 0; fi
+          number=$(jq -r .number <<<"$pr")
+          title=$(jq -r .title <<<"$pr")
+          if [ "$(jq -r .user.login <<<"$pr")" != "dependabot[bot]" ]; then echo "PR #$number : pas ouverte par Dependabot."; exit 0; fi
+          if [ "$(jq -r .head.sha <<<"$pr")" != "$HEAD_SHA" ]; then echo "PR #$number : le check ne porte pas sur son dernier commit."; exit 0; fi
+          others=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number/commits?per_page=100" --jq '[.[] | select(.author.login != "dependabot[bot]")] | length')
+          if [ "$others" != "0" ]; then echo "PR #$number : des commits ne viennent pas de Dependabot, fusion à la main."; exit 0; fi
+
+          # « Bump semver from 7.8.5 to 7.8.6 » : on compare les versions. Un titre sans « from … to … »
+          # (mise à jour groupée) reste pour une fusion à la main.
+          if ! [[ "$title" =~ from\ v?([0-9]+)\.([0-9]+)[^\ ]*\ to\ v?([0-9]+)\.([0-9]+) ]]; then
+            echo "PR #$number : versions illisibles dans « $title », fusion à la main."; exit 0
+          fi
+          old_major=${BASH_REMATCH[1]} old_minor=${BASH_REMATCH[2]} new_major=${BASH_REMATCH[3]} new_minor=${BASH_REMATCH[4]}
+          if [ "$old_major" != "$new_major" ] || { [ "$old_major" = 0 ] && [ "$old_minor" != "$new_minor" ]; }; then
+            echo "::notice::PR #$number : version majeure ($title), fusion à la main."; exit 0
+          fi
+
+          gh api -X PUT "repos/$GITHUB_REPOSITORY/pulls/$number/merge" -f merge_method=squash -f sha="$HEAD_SHA" --jq .message
+          gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$HEAD_BRANCH" || true
+          gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref main
+          echo "::notice::PR #$number fusionnée ($title), mise en ligne lancée."
