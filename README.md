@@ -187,9 +187,9 @@ GitHub Actions ne servent plus : GitHub les retardait de plusieurs heures, voire
 Il faut, dans les variables du site sur Dokploy, `CRON_SECRET` (une longue chaîne au hasard) et `APP_URL` (adresse
 publique du site, utilisée pour les liens des messages).
 
-Pour lancer une tâche tout de suite : bouton **Run** de la tâche dans Dokploy, ou onglet **Actions** de GitHub >
-« Rappel des terrains vides » ou « Récap des comptes » > **Run workflow** (ces workflows ne se lancent plus tout
-seuls). Ils demandent, dans Settings > Secrets and variables > Actions, le secret `CRON_SECRET` (la même valeur que
+Pour lancer une tâche tout de suite : bouton **Run** de la tâche dans Dokploy. Le récap des comptes peut aussi
+partir depuis l'onglet **Actions** de GitHub > « Récap des comptes » > **Run workflow** (ce workflow ne se lance plus
+tout seul). Il demande, dans Settings > Secrets and variables > Actions, le secret `CRON_SECRET` (la même valeur que
 sur le site) et, dans l'onglet **Variables**, la variable `APP_URL`.
 
 ### 3. Mettre en ligne sur le VPS (Dokploy)
