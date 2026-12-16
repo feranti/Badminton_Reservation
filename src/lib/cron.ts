@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 
-// Tâches planifiées (routes /api/cron/…), appelées par GitHub Actions avec l'en-tête
-// « Authorization: Bearer <CRON_SECRET> ». Sans CRON_SECRET configuré, tout appel est refusé.
+// Tâches planifiées (routes /api/cron/…), appelées avec l'en-tête « Authorization: Bearer <CRON_SECRET> »
+// par les tâches planifiées de Dokploy (scripts/tache-planifiee.mjs) ou le bouton des workflows GitHub. Sans CRON_SECRET configuré, tout appel est refusé.
 // Ces routes lisent la base sans règles d'accès : comparaison en temps constant.
 export function isCronAuthorized(request: Request) {
   const secret = process.env.CRON_SECRET;

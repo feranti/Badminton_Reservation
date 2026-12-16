@@ -25,6 +25,8 @@ ENV NODE_ENV=production \
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
 COPY --from=build --chown=node:node /app/public ./public
+# Lanceur des tâches planifiées de Dokploy : node scripts/tache-planifiee.mjs <nom> (voir le README).
+COPY --from=build --chown=node:node /app/scripts/tache-planifiee.mjs ./scripts/tache-planifiee.mjs
 USER node
 EXPOSE 3000
 CMD ["node", "server.js"]

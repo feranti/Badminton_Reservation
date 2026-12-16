@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1270 840" width="1270" height="840" role="img" aria-labelledby="t d" font-family="'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif">
   <title id="t">Badminton Résas : architecture</title>
-  <desc id="d">Les joueurs utilisent le site Next.js hébergé sur un VPS : Traefik reçoit les requêtes HTTPS, Dokploy lance les conteneurs, le site interroge en SQL la base Postgres 18 du même VPS, au nom du joueur connecté, et reçoit ses signaux de modification pour le temps réel. Le site envoie les e-mails par Gmail (SMTP) et les messages WhatsApp par Green API. À chaque push sur main, GitHub Actions construit l'image Docker, la publie sur GHCR et appelle le webhook de Dokploy, qui télécharge alors l'image depuis GHCR et remplace le conteneur du site ; les tâches planifiées de GitHub appellent aussi le site. L'ancienne adresse Vercel ne fait plus que renvoyer vers le nouveau site.</desc>
+  <desc id="d">Les joueurs utilisent le site Next.js hébergé sur un VPS : Traefik reçoit les requêtes HTTPS, Dokploy lance les conteneurs, le site interroge en SQL la base Postgres 18 du même VPS, au nom du joueur connecté, et reçoit ses signaux de modification pour le temps réel. Le site envoie les e-mails par Gmail (SMTP) et les messages WhatsApp par Green API. À chaque push sur main, GitHub Actions construit l'image Docker, la publie sur GHCR et appelle le webhook de Dokploy, qui télécharge alors l'image depuis GHCR et remplace le conteneur du site ; les tâches planifiées (rappel des terrains vides, récap des comptes) sont lancées par Dokploy dans le conteneur du site, et peuvent aussi l'être à la main depuis GitHub. L'ancienne adresse Vercel ne fait plus que renvoyer vers le nouveau site.</desc>
   <defs>
     <style>
       .bg{fill:var(--d-bg,#f6f7f5)}
@@ -93,8 +93,8 @@
   <text class="lab2" x="712" y="195">Dokploy télécharge l'image</text>
   <path class="gap" d="M560,194 V206"/>
   <path class="wire" d="M560,182 V284" marker-end="url(#a)"/>
-  <text class="lab2" x="570" y="218">tâches planifiées : rappel 72 h</text>
-  <text class="lab2" x="570" y="232">(toutes les 6 h), récap du lundi</text>
+  <text class="lab2" x="570" y="218">lancement à la main : rappel 72 h,</text>
+  <text class="lab2" x="570" y="232">récap des comptes</text>
   <text class="m" x="570" y="246">HTTPS + CRON_SECRET</text>
 
   <rect class="inner" x="316" y="322" width="150" height="70" rx="6"/>
@@ -131,7 +131,7 @@
   <text class="s" x="514" y="526">images des QR codes, joueurs connectés seulement</text>
   <rect class="inner" x="502" y="537" width="346" height="38" rx="6"/>
   <text class="n" x="514" y="554">/api/cron/…</text>
-  <text class="s" x="514" y="569">rappel des terrains vides, récap des comptes</text>
+  <text class="s" x="514" y="569">lancées par Dokploy : rappel 72 h, récap du lundi</text>
 
   <rect class="inner" x="502" y="582" width="168" height="58" rx="6"/>
   <text class="n" x="514" y="600">E-mail</text>

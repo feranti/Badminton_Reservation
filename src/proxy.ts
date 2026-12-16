@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE } from "@/lib/auth";
 import { movedResponse, newSiteOrigin } from "@/lib/demenagement";
 
-// Les tâches planifiées (/api/cron/…) sont appelées par GitHub Actions, sans compte : chaque route vérifie elle-même le secret (src/lib/cron.ts).
+// Les tâches planifiées (/api/cron/…) sont appelées sans compte (tâches planifiées de Dokploy, bouton des workflows GitHub) : chaque route vérifie elle-même le secret (src/lib/cron.ts).
 const PUBLIC_PATHS = ["/login", "/auth/", "/api/cron/"];
 
 // Renvoie vers /login un visiteur sans session. La session elle-même est vérifiée en base par

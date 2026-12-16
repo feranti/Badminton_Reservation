@@ -159,48 +159,38 @@ Sans ces variables, les messages sont seulement écrits dans le journal du serve
 
 ### Rappel des terrains vides à 72h
 
-Toutes les 6 heures, GitHub Actions (`.github/workflows/rappel-terrains-vides.yml`) appelle la route
-`/api/cron/rappel-terrains-vides`. Pour chaque session qui commence dans 48 à 72h, s'il manque au moins
-4 joueurs (un terrain entier vide), le groupe WhatsApp reçoit un rappel, une seule fois : les oubliés peuvent
-s'inscrire, ou le groupe décide de jouer en simple ou d'annuler un terrain (au Prisme, au plus tard 48h avant).
-
-### Tâches planifiées toujours actives
-
-GitHub désactive les tâches planifiées d'un dépôt resté 60 jours sans commit. Chaque dimanche,
-`.github/workflows/garder-actif.yml` les réactive par l'API (lui compris), ce qui remet ce délai à zéro.
-
-1. Dans les variables du site sur Dokploy, ajoutez `CRON_SECRET` (une longue valeur au hasard) et `APP_URL` (adresse publique du site, utilisée pour les liens des messages).
-2. Sur GitHub, dans Settings > Secrets and variables > Actions, créez le secret `CRON_SECRET` avec la même valeur, et dans l'onglet **Variables** la variable `APP_URL` (adresse du site appelée par les workflows).
+Toutes les 6 heures, la route `/api/cron/rappel-terrains-vides` regarde les sessions qui commencent dans 48 à 72h.
+S'il manque au moins 4 joueurs (un terrain entier vide), le groupe WhatsApp reçoit un rappel, une seule fois : les oubliés
+peuvent s'inscrire, ou le groupe décide de jouer en simple ou d'annuler un terrain (au Prisme, au plus tard 48h avant).
 
 ### Récap hebdomadaire des comptes
 
-Chaque **lundi à 22 h** (heure de Paris), l'appli poste dans le groupe la liste des remboursements à faire pour
-remettre tout le monde à zéro (la même que la page Comptes), en signalant ceux déjà déclarés et pas encore confirmés,
-avec le lien vers la page Comptes. Quand personne ne doit rien, le message dit que tout le monde est à jour.
+Chaque **lundi à 22 h** (heure de Paris), la route `/api/cron/recap-comptes` poste dans le groupe la liste des
+remboursements à faire pour remettre tout le monde à zéro (la même que la page Comptes), en signalant ceux déjà
+déclarés et pas encore confirmés, avec le lien vers la page Comptes. Quand personne ne doit rien, le message dit que
+tout le monde est à jour.
 
-L'envoi automatique est fait par un timer systemd sur le serveur du site, qui appelle `/api/cron/recap-comptes`
-avec l'en-tête `Authorization: Bearer <CRON_SECRET>`. Les tâches planifiées de GitHub Actions ne conviennent pas :
-GitHub les retarde de plusieurs heures, voire les saute. Le timer suit l'heure de Paris, été comme hiver :
+### Tâches planifiées (Dokploy)
 
-```ini
-# /etc/systemd/system/recap-comptes.timer
-[Timer]
-OnCalendar=Mon *-*-* 22:00:00 Europe/Paris
-Persistent=false
+Les deux tâches sont lancées par Dokploy, dans le conteneur du site : onglet **Schedules** de l'application,
+type **Application**, shell `sh`, fuseau `Europe/Paris`. La commande appelle la route sur le port local du
+conteneur avec le secret `CRON_SECRET` des variables du site (`scripts/tache-planifiee.mjs`, copié dans l'image) :
 
-[Install]
-WantedBy=timers.target
-```
+| Tâche | Cron | Commande |
+| --- | --- | --- |
+| Rappel des terrains vides | `7 */6 * * *` (toutes les 6 h, à h+7) | `node scripts/tache-planifiee.mjs rappel-terrains-vides` |
+| Récap des comptes | `0 22 * * 1` (lundi 22 h) | `node scripts/tache-planifiee.mjs recap-comptes` |
 
-Le service du même nom (`recap-comptes.service`, `Type=oneshot`) appelle cette adresse avec `curl`, en lisant le secret
-dans les variables du site.
+Le journal de chaque exécution (réponse de la route) est dans l'onglet **Schedules**. Les tâches planifiées de
+GitHub Actions ne servent plus : GitHub les retardait de plusieurs heures, voire les sautait.
 
-Il faut :
+Il faut, dans les variables du site sur Dokploy, `CRON_SECRET` (une longue chaîne au hasard) et `APP_URL` (adresse
+publique du site, utilisée pour les liens des messages).
 
-- dans les variables du site sur Dokploy : `CRON_SECRET` (une longue chaîne au hasard) et `APP_URL` ;
-- sur GitHub (Settings > Secrets and variables > Actions) : le secret `CRON_SECRET`, la même valeur, et la variable `APP_URL`.
-
-Pour envoyer le récap tout de suite : onglet **Actions** > « Récap des comptes » > **Run workflow** (ce workflow ne se lance plus tout seul).
+Pour lancer une tâche tout de suite : bouton **Run** de la tâche dans Dokploy, ou onglet **Actions** de GitHub >
+« Rappel des terrains vides » ou « Récap des comptes » > **Run workflow** (ces workflows ne se lancent plus tout
+seuls). Ils demandent, dans Settings > Secrets and variables > Actions, le secret `CRON_SECRET` (la même valeur que
+sur le site) et, dans l'onglet **Variables**, la variable `APP_URL`.
 
 ### 3. Mettre en ligne sur le VPS (Dokploy)
 

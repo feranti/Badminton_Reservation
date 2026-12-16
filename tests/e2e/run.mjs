@@ -2,7 +2,9 @@
 // Prérequis : base neuve créée (scripts/creer-base.sh), joueurs créés, Mailpit et appli lancés.
 // ADMIN_DB_URL : la base en postgres, pour préparer les données (le site n'écrit pas dans auth.users).
 // Le plus simple : `npm run check` (voir scripts/check.sh), qui fait tout.
+import { execFile } from "node:child_process";
 import { createServer } from "node:http";
+import { promisify } from "node:util";
 import postgres from "postgres";
 import { chromium } from "playwright";
 
@@ -860,7 +862,7 @@ try {
   }
   ok("pendant le chargement, les pages affichent un squelette gris à la place du texte « Chargement… »");
 
-  // Récap hebdomadaire des comptes (appelé par GitHub Actions le lundi à 23 h) : refusé sans le secret.
+  // Récap hebdomadaire des comptes (lancé par Dokploy le lundi à 22 h) : refusé sans le secret.
   const recapUrl = APP + "/api/cron/recap-comptes";
   const denied = await fetch(recapUrl, { redirect: "manual" });
   if (denied.status !== 401) throw new Error(`Récap sans secret : 401 attendu, reçu ${denied.status}`);
@@ -872,7 +874,7 @@ try {
     throw new Error(`Récap sans virements : ${recap}`);
   ok("le récap hebdomadaire des comptes part dans le groupe WhatsApp (refusé sans le secret de la tâche planifiée)");
 
-  // Rappel des terrains vides à 72h (route appelée toutes les heures par GitHub Actions).
+  // Rappel des terrains vides à 72h (route appelée toutes les 6 heures par Dokploy).
   // Les sessions sont créées directement en base, à quelques heures près.
   const seedDb = postgres(process.env.ADMIN_DB_URL, { max: 1 });
   // Deux joueurs quelconques (alice a changé de nom plus haut).
@@ -905,10 +907,19 @@ try {
   const deadline = new Date(Date.parse(at(60)) - 48 * 3600e3);
   const parisTime = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" }).format(deadline);
   if (!reminder.includes(` à ${parisTime} (48h avant)`)) throw new Error(`Limite d'annulation incorrecte (${parisTime} attendu) : ${reminder}`);
-  const run2 = await (await cron(process.env.CRON_SECRET)).json();
+  // Second passage avec le lanceur des tâches planifiées de Dokploy, comme dans le conteneur : il joint
+  // le serveur sur son port local, avec le secret des variables du site.
+  const task = (name, env) =>
+    promisify(execFile)("node", ["scripts/tache-planifiee.mjs", name], { env: { ...process.env, PORT: new URL(APP).port, ...env } });
+  const { stdout } = await task("rappel-terrains-vides");
+  const run2 = JSON.parse(stdout.slice(stdout.indexOf("{")));
+  if (!stdout.includes("rappel-terrains-vides : 200 ")) throw new Error(`Lanceur des tâches planifiées : ${stdout}`);
   await sleep(500);
   if (run2.sent.length || whatsapp.length !== before + run1.sent.length) throw new Error(`Le rappel ne doit partir qu'une fois : ${JSON.stringify(run2)}`);
+  const failed = await task("rappel-terrains-vides", { CRON_SECRET: "mauvais" }).then(() => null, (e) => e);
+  if (failed?.code !== 1 || !failed.stdout.includes(" : 401 ")) throw new Error("Le lanceur des tâches planifiées doit échouer (code 1) quand la route refuse l'appel");
   ok("72h avant, le groupe WhatsApp est prévenu une seule fois s'il manque 4 joueurs (limite d'annulation à 48h), pas s'il en manque moins de 4 ni hors délai");
+  ok("le lanceur des tâches planifiées de Dokploy appelle la route dans le conteneur, et échoue si elle refuse l'appel");
 
   // Limites de la page de connexion : 30 e-mails par heure en tout, 10 demandes par heure et par adresse IP.
   {
