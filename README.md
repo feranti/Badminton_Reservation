@@ -196,13 +196,15 @@ sur le site) et, dans l'onglet **Variables**, la variable `APP_URL`.
 
 Le site est construit par le `Dockerfile` (serveur Next.js autonome, `output: "standalone"`). L'image n'est pas construite sur le VPS : à chaque push sur `main`, le workflow `.github/workflows/deploy.yml` la construit sur GitHub, la publie sur GHCR (`ghcr.io/<propriétaire>/<dépôt>` en minuscules, étiquettes `latest` et `sha-<commit>`), demande à Dokploy de la déployer et ne garde que les 10 dernières versions.
 
-1. Le paquet GHCR reste privé : créez un jeton GitHub classique (Settings > Developer settings > Personal access tokens > Tokens (classic)) avec la seule permission `read:packages`.
-2. Dans Dokploy, créez une application avec la source **Docker** : image `ghcr.io/<propriétaire>/<dépôt>:latest`, registre `ghcr.io`, utilisateur = votre identifiant GitHub, mot de passe = ce jeton. Laissez **Auto Deploy** activé (le webhook en a besoin).
+1. Le paquet GHCR est public : il reprend la visibilité du dépôt public (réglage « Inherit access from source repository »). Il ne contient aucun secret, toutes les variables étant données par Dokploy au démarrage. Dokploy le télécharge donc sans identifiant : aucun jeton qui pourrait expirer.
+2. Dans Dokploy, créez une application avec la source **Docker** : image `ghcr.io/<propriétaire>/<dépôt>:latest`, sans registre ni identifiants. Laissez **Auto Deploy** activé (le webhook en a besoin). Si le paquet devient privé, renseignez le registre `ghcr.io`, votre identifiant GitHub et un jeton classique avec la seule permission `read:packages`.
 3. Dans **Environment**, ajoutez `DATABASE_URL` (voir « Connexion à la base »), `APP_URL` (adresse publique du site, par exemple `https://resas.exemple.fr` : les liens de l'e-mail de connexion et des messages WhatsApp sont construits avec elle, jamais avec les en-têtes de la requête) et les variables des e-mails de liste d'attente, de WhatsApp et des tâches planifiées si vous les utilisez (voir ci-dessus).
 4. Dans **Domains**, ajoutez le domaine du site, port `3000`, avec HTTPS (Let's Encrypt).
 5. Copiez la **Webhook URL** de l'onglet **Deployments** dans le secret GitHub `DOKPLOY_WEBHOOK_URL`, déployez, puis reportez l'adresse dans la variable GitHub `APP_URL`.
 
 Pour recevoir un e-mail à chaque mise en ligne : dans Dokploy, **Settings > Notifications**, ajoutez un canal **Email** (SMTP `smtp.gmail.com`, port `587` ou `465`, le compte Gmail et son mot de passe d'application, comme `SMTP_USER` et `SMTP_PASS`) et cochez **App Deploy** et **App Build Error**.
+
+Le webhook répond « succès » dès que Dokploy a reçu la demande, même si le téléchargement de l'image échoue ensuite : après une mise en ligne, vérifiez l'état du déploiement dans l'onglet **Deployments** de Dokploy (ou cet e-mail), pas seulement le workflow GitHub.
 
 Pour revenir à une version précédente : dans Dokploy, remplacez `latest` par l'étiquette `sha-<commit>` voulue et redéployez.
 
