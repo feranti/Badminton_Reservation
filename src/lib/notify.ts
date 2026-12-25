@@ -80,16 +80,31 @@ async function logWaitingChanges(db: Db, sessionId: string, before: Snapshot) {
   return events;
 }
 
+// Joueur (ou invités d'un joueur) passé de la liste d'attente aux joueurs, pour le message du groupe.
+export type Promotion = { name: string; guests: number; guestsOnly: boolean };
+
 // Note dans l'historique les passages liste d'attente ↔ joueurs, et prévient par e-mail les joueurs
 // qui viennent de passer de la liste d'attente aux joueurs effectifs, ou dont un invité vient d'y passer.
+// Renvoie tous les passages aux joueurs, pour les annoncer au groupe.
 // N'interrompt jamais l'action en cours : une erreur d'envoi est seulement journalisée.
-export async function notifyPromotions(db: Db, sessionId: string, before: Snapshot, actorId: string) {
+export async function notifyPromotions(db: Db, sessionId: string, before: Snapshot, actorId: string): Promise<Promotion[]> {
+  let promotions: Promotion[] = [];
   try {
     const changes = await logWaitingChanges(db, sessionId, before);
-    const promoted = changes.filter((c) => c.kind === "promoted" && c.player_id !== actorId);
-    if (promoted.length === 0) return;
+    const all = changes.filter((c) => c.kind === "promoted");
+    if (all.length) {
+      const profiles = await db<{ id: string; display_name: string }>`
+        select id, display_name from public.profiles where id = any(${all.map((c) => c.player_id)}::uuid[])`;
+      promotions = all.map((c) => ({
+        name: profiles.find((p) => p.id === c.player_id)?.display_name ?? "Quelqu'un",
+        guests: c.guests,
+        guestsOnly: c.guestsOnly,
+      }));
+    }
+    const promoted = all.filter((c) => c.player_id !== actorId);
+    if (promoted.length === 0) return promotions;
     const [session] = await db<Tables<"sessions">>`select * from public.sessions where id = ${sessionId}`;
-    if (!session) return;
+    if (!session) return promotions;
 
     const link = await sessionLink(sessionId);
     const slot = formatSlot(session.starts_at, session.ends_at);
@@ -119,6 +134,7 @@ export async function notifyPromotions(db: Db, sessionId: string, before: Snapsh
   } catch (error) {
     console.error("[liste d'attente] notification impossible", error);
   }
+  return promotions;
 }
 
 // E-mail au bénéficiaire d'un remboursement signalé par celui qui paie, pour qu'il le confirme
@@ -210,9 +226,11 @@ export type GroupEvent =
   // guestsWaiting = ceux de ses invités qui sont en liste d'attente alors que lui joue.
   | { kind: "joined"; guests: number; playing: boolean; guestsWaiting?: number }
   // Un joueur déjà inscrit change son nombre d'invités.
-  | { kind: "guests"; guests: number; playing: boolean; guestsWaiting?: number }
-  // Désinscription d'un joueur (et de ses invités) ; playing = false s'il était en liste d'attente.
-  | { kind: "left"; guests: number; playing: boolean };
+  // promoted : ceux que les invités retirés font passer de la liste d'attente aux joueurs.
+  | { kind: "guests"; guests: number; playing: boolean; guestsWaiting?: number; promoted?: Promotion[] }
+  // Désinscription d'un joueur (et de ses invités) ; playing = false s'il était en liste d'attente ;
+  // promoted : ceux qui prennent sa place depuis la liste d'attente.
+  | { kind: "left"; guests: number; playing: boolean; promoted?: Promotion[] };
 
 // « le terrain 7 », « les terrains 6 et 9 », « les terrains 6, 7 et 9 »
 export function courtsLabel(courts: number[]) {
@@ -244,12 +262,24 @@ export function courtLines(s: Pick<SessionState, "starts_at" | "ends_at" | "slot
   ];
 }
 
-// Lignes communes : créneau, terrains (sauf pour une inscription), places restantes et lien.
-function sessionLines(s: SessionState, link: string, { courts = true } = {}) {
+// « ⏫ bob passe de la liste d'attente aux joueurs », « ⏫ bob et son invité passent… »,
+// « ⏫ 2 invités de bob passent… » quand le joueur avait déjà sa place.
+export function promotionLine({ name, guests, guestsOnly }: Promotion) {
+  if (guestsOnly) {
+    return `⏫ ${guests > 1 ? `${guests} invités` : "L'invité"} de ${name} ${guests > 1 ? "passent" : "passe"} de la liste d'attente aux joueurs`;
+  }
+  const who = guests ? `${name} et ${guests > 1 ? `ses ${guests} invités` : "son invité"} passent` : `${name} passe`;
+  return `⏫ ${who} de la liste d'attente aux joueurs`;
+}
+
+// Lignes communes : créneau, terrains (sauf pour une inscription), passages depuis la liste
+// d'attente, places restantes et lien.
+function sessionLines(s: SessionState, link: string, { courts = true, promoted = [] as Promotion[] } = {}) {
   const free = Math.max(s.capacity - s.taken, 0);
   return [
     `${formatSlot(s.starts_at, s.ends_at)} · ${s.venue}`,
     ...(courts ? courtLines(s) : []),
+    ...promoted.map(promotionLine),
     `Places restantes : ${free}` + (s.waiting ? ` (${s.waiting} en liste d'attente)` : ""),
     ...(link ? [link] : []),
   ];
@@ -294,12 +324,12 @@ export function groupMessage(names: string[], event: GroupEvent, current: Sessio
   if (event.kind === "left") {
     const guests = event.guests ? ` avec ${event.guests} invité${event.guests > 1 ? "s" : ""}` : "";
     const waiting = event.playing ? "" : " (était en liste d'attente)";
-    return [`👋 ${actor} se désinscrit${guests}${waiting}`, ...sessionLines(ref, link, { courts: false })].join("\n");
+    return [`👋 ${actor} se désinscrit${guests}${waiting}`, ...sessionLines(ref, link, { courts: false, promoted: event.promoted })].join("\n");
   }
   if (event.kind === "guests") {
     const guests = event.guests ? `avec ${event.guests} invité${event.guests > 1 ? "s" : ""}` : "sans invité";
     const waiting = waitingText(event);
-    return [`🙋 ${actor} vient ${guests}${waiting}`, ...sessionLines(ref, link, { courts: false })].join("\n");
+    return [`🙋 ${actor} vient ${guests}${waiting}`, ...sessionLines(ref, link, { courts: false, promoted: event.promoted })].join("\n");
   }
   // Heures du terrain, seulement si elles diffèrent de celles de la session.
   const times =
