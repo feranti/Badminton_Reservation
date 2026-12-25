@@ -360,7 +360,7 @@ export async function setGuests(sessionId: string, _prev: FormState, formData: F
     where session_id = ${sessionId} and player_id = ${userId} and left_at is null`);
   if (error) return { error: "Le nombre d'invités n'a pas pu être modifié." };
   // Moins d'invités = des places libérées pour la liste d'attente.
-  await notifyPromotions(db, sessionId, before, userId);
+  const promoted = await notifyPromotions(db, sessionId, before, userId);
   // Le groupe voit les places restantes avec les invités ajoutés ou retirés.
   if (guests !== me.guests) {
     const [now] = await db<{ is_playing: boolean; guests_waiting: number }>`
@@ -370,6 +370,7 @@ export async function setGuests(sessionId: string, _prev: FormState, formData: F
       guests,
       playing: now?.is_playing ?? true,
       guestsWaiting: now?.guests_waiting ?? 0,
+      promoted,
     });
   }
   refresh();
@@ -377,7 +378,8 @@ export async function setGuests(sessionId: string, _prev: FormState, formData: F
 }
 
 // Désinscription : l'inscription est marquée comme quittée (jamais supprimée), le groupe est
-// prévenu, le premier de la liste d'attente prend la place et reçoit un e-mail.
+// prévenu (avec ceux qui passent de la liste d'attente aux joueurs), le premier de la liste
+// d'attente prend la place et reçoit un e-mail.
 export async function removeParticipant(sessionId: string, playerId: string) {
   const { db, userId } = await requirePlayer();
   const before = await snapshot(db, sessionId);
@@ -385,15 +387,16 @@ export async function removeParticipant(sessionId: string, playerId: string) {
     update public.session_participants set left_at = now()
     where session_id = ${sessionId} and player_id = ${playerId} and left_at is null
     returning guests`);
+  const promoted = await notifyPromotions(db, sessionId, before, userId);
   // Rien de renvoyé = le joueur n'était plus inscrit : pas de message.
   if (removed?.length) {
     await notifyGroup(db, playerId, sessionId, {
       kind: "left",
       guests: removed[0].guests,
       playing: before.playing.has(playerId),
+      promoted,
     });
   }
-  await notifyPromotions(db, sessionId, before, userId);
   refresh();
 }
 

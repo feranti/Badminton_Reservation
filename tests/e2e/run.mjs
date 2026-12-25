@@ -534,7 +534,8 @@ try {
   await bob.getByRole("list", { name: "Liste d'attente" }).getByText("invité de bob").waitFor();
   await stat(bob, "Joueurs", "4 / 4").waitFor();
   await waitMail("bob@test.fr", "Une place s'est libérée : vous jouez");
-  ok("carol se désiste : une seule place, bob la prend et reçoit un e-mail, son invité reste en attente");
+  await waitWhatsApp("👋 carol se désinscrit\n", ", 12:00 – 13:00 · ", "\n⏫ bob passe de la liste d'attente aux joueurs\nPlaces restantes : 0 (1 en liste d'attente)\n");
+  ok("carol se désiste : une seule place, bob la prend et reçoit un e-mail, son invité reste en attente, le groupe l'annonce");
 
   await alice.click('button[aria-label="Retirer eve"]');
   await bob.locator("text=sur la liste d'attente").waitFor({ state: "detached", timeout: 10000 });
@@ -542,6 +543,7 @@ try {
   await bob.getByRole("list", { name: "Joueurs inscrits" }).getByText("bob +1").waitFor();
   await bob.waitForSelector("text=Vous payez aussi la part de vos invités : 2 × 2,00 € = 4,00 €");
   await waitMail("bob@test.fr", "Une place s'est libérée : votre invité joue");
+  await waitWhatsApp("👋 eve se désinscrit\n", "\n⏫ L'invité de bob passe de la liste d'attente aux joueurs\nPlaces restantes : 0\n");
   ok("eve se désiste aussi : l'invité de bob joue (4/4), bob paie 2 parts et reçoit un e-mail");
   await bob.reload();
   const historiqueMidi = bob.locator("section", { has: bob.locator('h2:text-is("Historique")') });
